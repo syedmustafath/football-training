@@ -153,6 +153,7 @@ nav.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: 
 .item .d { cursor: default; }
 .stepper { display: flex; gap: 4px; }
 .stepper input { text-align: center; padding-left: 4px; padding-right: 4px; }
+.setnum { font-family: var(--font-display); font-weight: 700; font-size: 20px; letter-spacing: .04em; text-transform: uppercase; }
 .stp { flex: none; width: 34px; min-height: 40px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; font-size: 20px; line-height: 1; padding: 0; }
 .item.done .t { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
 .item .d { font-size: 14px; color: var(--muted); }
@@ -305,14 +306,14 @@ details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
   // lo/hi = rep range, sets = target sets, step = load added when the top of the range is hit on every set.
   // bw = bodyweight-based: harder = a harder variation rather than weight.
   const EX = {
-    pushup: { n: "Press-up", kind: "load", load: "kg", lo: 8, hi: 12, sets: 3, step: 2, bw: true, harder: "feet elevated, or a 3-sec lowering" },
-    row: { n: "Towel row", kind: "load", load: "kg", lo: 10, hi: 12, sets: 3, step: 2, bw: true, harder: "lean back further, or hold the top for 2 sec" },
-    pike: { n: "Pike press-up", kind: "load", load: "kg", lo: 6, hi: 10, sets: 3, step: 2, bw: true, harder: "raise your feet, or slow the lowering" },
-    curl: { n: "Backpack curl to press", kind: "load", load: "kg", lo: 8, hi: 10, sets: 3, step: 1 },
-    split: { n: "Rear-foot-elevated split squat", kind: "load", load: "kg", lo: 6, hi: 8, sets: 3, step: 2, per: "per leg" },
-    rdl: { n: "Single-leg Romanian deadlift", kind: "load", load: "kg", lo: 6, hi: 8, sets: 3, step: 2, per: "per leg" },
+    pushup: { n: "Press-up", kind: "load", load: "kg", lo: 8, hi: 12, sets: 3, step: 2.5, bw: true, harder: "feet elevated, or a 3-sec lowering" },
+    row: { n: "Towel row", kind: "load", load: "kg", lo: 10, hi: 12, sets: 3, step: 2.5, bw: true, harder: "lean back further, or hold the top for 2 sec" },
+    pike: { n: "Pike press-up", kind: "load", load: "kg", lo: 6, hi: 10, sets: 3, step: 2.5, bw: true, harder: "raise your feet, or slow the lowering" },
+    curl: { n: "Dumbbell curl to press", kind: "load", load: "kg", lo: 8, hi: 10, sets: 3, step: 2.5 },
+    split: { n: "Rear-foot-elevated split squat", kind: "load", load: "kg", lo: 6, hi: 8, sets: 3, step: 2.5, per: "per leg" },
+    rdl: { n: "Single-leg Romanian deadlift", kind: "load", load: "kg", lo: 6, hi: 8, sets: 3, step: 2.5, per: "per leg" },
     nordic: { n: "Nordic curl regression", kind: "load", load: "s lowering", lo: 5, hi: 5, sets: 3, step: 1 },
-    calf: { n: "Single-leg calf raise", kind: "load", load: "kg", lo: 15, hi: 20, sets: 3, step: 2, per: "per leg" },
+    calf: { n: "Single-leg calf raise", kind: "load", load: "kg", lo: 15, hi: 20, sets: 3, step: 2.5, per: "per leg" },
     juggle: { n: "Juggling best streak", kind: "skill", load: null, reps: 0, sets: 1, unit: "touches" }
   };
   const KIND_LABEL = { load: "Loading", mobility: "Mobility", skill: "Skill", cond: "Conditioning" };
@@ -450,40 +451,55 @@ details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
     const load = l.load ? l.load + (def.load === "kg" ? " kg" : " s") + " × " : "";
     return load + l.reps + (l.sets > 1 ? " × " + l.sets : "");
   }
-  // Best entry per day for an exercise, newest day first, only days before `before`.
+  // One row in `lifts` is one logged set (older rows may hold several identical sets in `sets`).
+  const rowsOn = (ex, date) => S.lifts.filter((l) => l.ex === ex && l.date === date).sort((a, b) => a.ts - b.ts);
+  const setCount = (ex, date) => rowsOn(ex, date).reduce((n, l) => n + Math.max(1, l.sets || 1), 0);
+  // Summary of one day's sets: the working load is the heaviest load; minReps is the weakest set at that load.
+  function summarize(rows, date) {
+    const sets = [];
+    rows.forEach((r) => { for (let i = 0; i < Math.max(1, r.sets || 1); i++) sets.push({ load: r.load || 0, reps: r.reps }); });
+    if (!sets.length) return null;
+    const load = Math.max.apply(null, sets.map((x) => x.load));
+    const at = sets.filter((x) => x.load === load).map((x) => x.reps);
+    return { date: date, load: load, atReps: at, nSets: at.length, minReps: Math.min.apply(null, at), maxReps: Math.max.apply(null, at) };
+  }
+  // Summaries per day for an exercise, newest day first, only days before `before`.
   function sessionsOf(ex, before) {
-    const byDate = {};
-    S.lifts.forEach((l) => {
-      if (l.ex !== ex || (before && l.date >= before)) return;
-      const c = byDate[l.date];
-      if (!c || (l.load || 0) > (c.load || 0) || ((l.load || 0) === (c.load || 0) && l.reps > c.reps)) byDate[l.date] = l;
-    });
-    return Object.keys(byDate).sort().reverse().map((d) => byDate[d]);
+    const dates = {};
+    S.lifts.forEach((l) => { if (l.ex === ex && (!before || l.date < before)) dates[l.date] = 1; });
+    return Object.keys(dates).sort().reverse().map((d) => summarize(rowsOn(ex, d), d));
   }
   // Double progression: add reps up to the top of the range on every set, then add load and restart at the bottom.
+  // The weakest set decides: if the last set fails, the next session repeats the load.
   function nextTarget(ex, date) {
-    const def = EX[ex], ss = sessionsOf(ex, date);
+    const def = EX[ex];
     if (def.unit) {
-      const best = ss.reduce((m, l) => Math.max(m, l.reps), 0);
+      const best = S.lifts.reduce((m, l) => (l.ex === ex && l.date < date ? Math.max(m, l.reps) : m), 0);
       return best ? { reps: best + 1, sets: 1, load: null, tone: "reps", why: "Your best before today is " + best + ". Beat it by one." }
         : { reps: null, sets: 1, load: null, tone: "first", why: "Log a streak to set a target." };
     }
-    if (!ss.length) return { load: null, reps: null, range: true, sets: def.sets, tone: "first", why: "First time: start light and aim for " + (def.lo === def.hi ? def.lo : def.lo + "–" + def.hi) + " reps." };
+    const ss = sessionsOf(ex, date);
+    if (!ss.length) return { load: null, reps: null, range: true, sets: def.sets, tone: "first", why: "First time: start light and aim for " + (def.lo === def.hi ? def.lo : def.lo + "–" + def.hi) + " reps on every set." };
     const last = ss[0], prev = ss[1], prev2 = ss[2];
     const base = last.load || 0;
-    const met = last.reps >= def.hi && last.sets >= def.sets;
-    const same = (a, b) => a && b && (a.load || 0) === (b.load || 0) && a.reps <= b.reps;
+    const met = last.minReps >= def.hi && last.nSets >= def.sets;
+    const same = (a, b) => a && b && a.load === b.load && a.minReps <= b.minReps;
     const stalled2 = !met && same(last, prev), stalled3 = stalled2 && same(prev, prev2);
     const T = (o) => Object.assign({ sets: def.sets }, o);
     const unit = def.load === "kg" ? " kg" : " s";
     if (met) {
       if (def.bw && !base) return T({ load: 0, reps: def.lo, tone: "up", why: "You hit " + def.hi + " × " + def.sets + ". Make it harder (" + def.harder + "), then restart at " + def.lo + " reps." });
       const nl = def.load !== "kg" && !base ? null : base + def.step;
-      return T({ load: nl, reps: def.lo, tone: "up", why: "You hit " + last.reps + " × " + last.sets + ". " + (nl == null ? "Time your lowering and log it." : "Add " + def.step + unit + " and restart at " + def.lo + " reps.") });
+      return T({ load: nl, reps: def.lo, tone: "up", why: "Every set hit " + last.minReps + " or more. " + (nl == null ? "Time your lowering and log it." : "Add " + def.step + unit + " and restart at " + def.lo + " reps.") });
     }
-    if (stalled3 && base > 0) return T({ load: Math.max(0, Math.round(base * 0.9 * 2) / 2), reps: def.lo, tone: "down", why: "No gain in three sessions. Take about 10% off and rebuild." });
-    if (last.reps >= def.hi) return T({ load: base, reps: def.hi, tone: "reps", why: "Complete all " + def.sets + " sets at this load before adding weight." });
-    return T({ load: base, reps: Math.min(def.hi, last.reps + 1), tone: "reps", why: stalled2 ? "No gain last time. Stay at this load and aim for one more rep." : "Same load, one more rep than last time." });
+    if (stalled3 && base > 0) return T({ load: Math.max(0, Math.round((base * 0.9) / def.step) * def.step), reps: def.lo, tone: "down", why: "No gain in three sessions. Take about 10% off and rebuild." });
+    if (last.minReps >= def.hi) return T({ load: base, reps: def.hi, tone: "reps", why: "You did " + last.nSets + " of " + def.sets + " sets. Complete all " + def.sets + " at this load before adding weight." });
+    const reps = Math.min(def.hi, Math.max(def.lo, last.minReps + 1));
+    let why = "Same load, aim for " + reps + " on every set.";
+    if (last.maxReps - last.minReps >= 2) why = "Your weakest set was " + last.minReps + " reps (best " + last.maxReps + "). Repeat this load and aim for " + reps + " on every set.";
+    else if (last.nSets < def.sets) why = "You logged " + last.nSets + " of " + def.sets + " sets. Repeat this load and complete all of them.";
+    else if (stalled2) why = "No gain last time. Stay at this load and aim for one more rep.";
+    return T({ load: base, reps: reps, tone: "reps", why: why });
   }
   function fmtTarget(ex, t) {
     const def = EX[ex];
@@ -491,12 +507,17 @@ details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
     if (t.range) return (def.lo === def.hi ? def.lo : def.lo + "–" + def.hi) + " × " + t.sets + (def.per ? " " + def.per : "");
     return (t.load ? t.load + (def.load === "kg" ? " kg" : " s") + " × " : "") + t.reps + " × " + t.sets + (def.per ? " " + def.per : "");
   }
-  // How today's logged entry compares with the target: 1 beat, 0 met, -1 below.
-  function vsTarget(ex, t, l) {
-    if (t.range || t.reps == null) return null;
-    if (t.load != null && (l.load || 0) !== (t.load || 0)) return (l.load || 0) > (t.load || 0) ? 1 : -1;
-    const d = l.reps * l.sets - t.reps * t.sets;
-    return d > 0 ? 1 : d < 0 ? -1 : 0;
+  function fmtSession(ex, ss) {
+    const def = EX[ex];
+    if (def.unit) return ss.maxReps + " " + def.unit;
+    return (ss.load ? ss.load + (def.load === "kg" ? " kg" : " s") + " × " : "") + ss.atReps.join(", ");
+  }
+  // How a finished day compares with the target: 1 beat, 0 met, -1 below.
+  function vsTarget(t, ss) {
+    if (!ss || t.range || t.reps == null) return null;
+    if (t.load != null && ss.load !== (t.load || 0)) return ss.load > (t.load || 0) ? 1 : -1;
+    if (ss.minReps !== t.reps) return ss.minReps > t.reps ? 1 : -1;
+    return ss.nSets === t.sets ? 0 : ss.nSets > t.sets ? 1 : -1;
   }
   function addLift(entry) {
     let ref = null, id = "l" + Date.now();
@@ -571,21 +592,23 @@ details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
       (it.track && !(ui.form && ui.form.k === it.k) ? '<span class="tap">' + (done ? "Edit ›" : "Log ›") + "</span>" : "") + "</button>" + (it.d ? '<div class="d">' + esc(it.d) + "</div>" : "");
     if (it.track) {
       const def = EX[it.track];
-      const today = S.lifts.filter((l) => l.ex === it.track && l.date === date);
-      const last = lastBefore(it.track, date);
+      const rows = rowsOn(it.track, date);
+      const lastS = sessionsOf(it.track, date)[0];
       const tgt = nextTarget(it.track, date);
       if (tgt && (tgt.reps != null || tgt.range)) {
         h += '<div class="target ' + tgt.tone + '"><b>Target</b><span class="num">' + esc(fmtTarget(it.track, tgt)) + '</span><span class="why">' + esc(tgt.why) + "</span></div>";
       }
       h += '<div class="lastline">';
-      today.forEach((l) => {
-        const r = tgt ? vsTarget(it.track, tgt, l) : null;
-        h += '<span class="chip num">' + esc(fmtEntry(it.track, l)) + (def.per ? " " + def.per : "") + '<button data-act="dellift" data-v="' + esc(l.id) + '" aria-label="Delete entry">×</button></span>' +
-          (r === 1 ? '<span class="res">Beat target</span>' : r === 0 ? '<span class="res">Target met</span>' : r === -1 ? '<span class="res low">Below target</span>' : "");
+      let n = 0;
+      rows.forEach((l) => {
+        const c = Math.max(1, l.sets || 1), lbl = c > 1 ? "Sets " + (n + 1) + "–" + (n + c) : "Set " + (n + 1);
+        n += c;
+        h += '<span class="chip num">' + (def.unit ? "" : lbl + ": ") + esc(fmtEntry(it.track, l)) + '<button data-act="dellift" data-v="' + esc(l.id) + '" aria-label="Delete set">×</button></span>';
       });
-      if (!today.length && last) h += '<span class="muted">Last (' + esc(shortDate(last.date)) + '): <b class="num">' + esc(fmtEntry(it.track, last)) + "</b></span>";
+      if (done && tgt) { const r = vsTarget(tgt, summarize(rows, date)); h += r === 1 ? '<span class="res">Beat target</span>' : r === 0 ? '<span class="res">Target met</span>' : r === -1 ? '<span class="res low">Below target</span>' : ""; }
+      if (!rows.length && lastS) h += '<span class="muted">Last (' + esc(shortDate(lastS.date)) + '): <b class="num">' + esc(fmtSession(it.track, lastS)) + "</b></span>";
       h += "</div>";
-      if (ui.form && ui.form.k === it.k) h += formHtml(it.track, done);
+      if (ui.form && ui.form.k === it.k) h += formHtml(it.track, done, n);
     }
     return h + "</div></div>";
   }
@@ -595,16 +618,17 @@ details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
       '<input id="' + id + '" data-f="' + f + '" type="number" inputmode="decimal" ' + attrs + ' value="' + esc(val) + '">' +
       '<button type="button" class="stp" data-act="step" data-v="' + f + ':1" aria-label="More ' + aria + '">+</button></div>';
   }
-  function formHtml(ex, done) {
-    const def = EX[ex], f = ui.form;
-    return '<div class="form">' +
-      (def.load ? '<label for="f-load">' + (def.load === "kg" ? "Load (kg)" : "Lowering (s)") + stepper("load", "f-load", f.load, 'step="0.5" min="0"', "load") + "</label>" : "") +
+  function formHtml(ex, done, logged) {
+    const def = EX[ex], f = ui.form, next = logged + 1;
+    const head = def.unit ? "" : '<div class="wide setnum">' + (next <= def.sets ? "Set " + next + " of " + def.sets : "Extra set " + next) + "</div>";
+    return '<div class="form">' + head +
+      (def.load ? '<label for="f-load">' + (def.load === "kg" ? "Load (kg)" : "Lowering (s)") + stepper("load", "f-load", f.load, 'step="any" min="0"', "load") + "</label>" : "") +
       '<label for="f-reps">' + (def.unit ? "Touches" : "Reps" + (def.per ? " / leg" : "")) + stepper("reps", "f-reps", f.reps, 'step="1" min="0"', "reps") + "</label>" +
-      (def.unit ? "" : '<label for="f-sets">Sets' + stepper("sets", "f-sets", f.sets, 'step="1" min="1"', "sets") + "</label>") +
-      '<label class="wide" for="f-note">Note (optional)<input id="f-note" data-f="fnote" type="text" value="' + esc(f.note) + '" placeholder="feet elevated, 3 sec lowering…"></label>' +
-      '<div class="btn-row wide"><button class="btn primary" data-act="savelog">' + (def.unit ? "Done · save streak" : "Done · save") + "</button>" +
-      (done ? '<button class="btn small" data-act="untick">Mark not done</button>' : '<button class="btn small" data-act="ticknolog">Done, no weight</button>') +
-      '<button class="btn small ghost" data-act="cancellog">Cancel</button></div></div>';
+      '<label class="wide" for="f-note">Note (optional)<input id="f-note" data-f="fnote" type="text" value="' + esc(f.note) + '" placeholder="e.g. failed the last rep, form broke down"></label>' +
+      '<div class="btn-row wide"><button class="btn primary" data-act="savelog">' + (def.unit ? "Done · save streak" : "Log set " + next) + "</button>" +
+      (def.unit ? "" : logged && !done ? '<button class="btn small" data-act="finish">Finish exercise</button>' : "") +
+      (done ? '<button class="btn small" data-act="untick">Mark not done</button>' : logged ? "" : '<button class="btn small" data-act="ticknolog">Done, no weight</button>') +
+      '<button class="btn small ghost" data-act="cancellog">Close</button></div></div>';
   }
 
   function runHtml(ses, day) {
@@ -695,7 +719,7 @@ details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
       const first = points[0].v;
       const delta = latest - first;
       const nt = nextTarget(ex, "9999-12-31");
-      h += '<div class="card excard"><div class="exhead"><h3>' + esc(def.n) + '<span class="kind ' + def.kind + '">' + KIND_LABEL[def.kind] + '</span></h3><span class="small muted">' + list.length + " logged" + (def.per ? " · " + def.per : "") + "</span></div>" +
+      h += '<div class="card excard"><div class="exhead"><h3>' + esc(def.n) + '<span class="kind ' + def.kind + '">' + KIND_LABEL[def.kind] + '</span></h3><span class="small muted">' + list.reduce((n, l) => n + Math.max(1, l.sets || 1), 0) + " sets logged" + (def.per ? " · " + def.per : "") + "</span></div>" +
         '<div class="stats"><div class="stat"><div class="v num">' + latest + '</div><div class="k">Latest ' + esc(unit) + '</div></div><div class="stat"><div class="v num">' + best + '</div><div class="k">Best</div></div>' +
         (points.length > 1 ? '<div class="stat"><div class="v num">' + (delta > 0 ? "+" : "") + Math.round(delta * 10) / 10 + '</div><div class="k">Since first</div></div>' : "") + "</div>" +
         (nt && (nt.reps != null || nt.range) ? '<div class="target ' + nt.tone + '"><b>Next target</b><span class="num">' + esc(fmtTarget(ex, nt)) + '</span><span class="why">' + esc(nt.why) + "</span></div>" : "") +
@@ -764,30 +788,30 @@ details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
       if (!it.track) { mutDay(ui.date, (d) => { d.done[v] = !d.done[v]; }); return; }
       if (ui.form && ui.form.k === v) ui.form = null;
       else {
-        const last = lastBefore(it.track, "9999") || null, def = EX[it.track], t = nextTarget(it.track, ui.date);
-        ui.form = {
-          ex: it.track, k: v,
-          load: t && t.load != null ? (t.load || "") : last && last.load ? last.load : "",
-          reps: t && t.reps ? t.reps : def.lo || "",
-          sets: t && t.sets ? t.sets : def.sets, note: ""
-        };
+        const def = EX[it.track], rows = rowsOn(it.track, ui.date), lastRow = rows[rows.length - 1], t = nextTarget(it.track, ui.date);
+        ui.form = lastRow
+          ? { ex: it.track, k: v, load: lastRow.load || "", reps: lastRow.reps, note: "" }
+          : { ex: it.track, k: v, load: t && t.load != null ? (t.load || "") : "", reps: t && t.reps ? t.reps : def.lo || "", note: "" };
       }
     }
     else if (a === "step") {
       const p = v.split(":"), f = ui.form;
-      if (f) { const min = p[0] === "sets" ? 1 : 0; f[p[0]] = Math.round(Math.max(min, (num(f[p[0]]) || 0) + Number(p[1])) * 10) / 10; }
+      if (f) { const inc = p[0] === "load" && EX[f.ex].load === "kg" ? 2.5 : 1; f[p[0]] = Math.round(Math.max(0, (num(f[p[0]]) || 0) + Number(p[1]) * inc) * 100) / 100; }
     }
-    else if (a === "ticknolog") { const k = ui.form && ui.form.k; ui.form = null; if (k) { mutDay(ui.date, (d) => { d.done[k] = true; }); return; } }
+    else if (a === "ticknolog" || a === "finish") { const k = ui.form && ui.form.k; ui.form = null; if (k) { mutDay(ui.date, (d) => { d.done[k] = true; }); return; } }
     else if (a === "untick") { const k = ui.form && ui.form.k; ui.form = null; if (k) { mutDay(ui.date, (d) => { d.done[k] = false; }); return; } }
     else if (a === "cancellog") ui.form = null;
     else if (a === "savelog") {
       const f = ui.form, def = EX[f.ex], reps = num(f.reps);
       if (reps == null || reps <= 0) { setStatus("Enter the reps first.", true); return; }
       setStatus("");
-      addLift({ date: ui.date, ex: f.ex, load: def.load ? num(f.load) || 0 : null, reps: reps, sets: def.unit ? 1 : num(f.sets) || 1, note: (f.note || "").trim(), ts: Date.now() });
-      const item = sessionFor(ui.date).items.find((i) => i.k === f.k);
-      ui.form = null;
-      if (item) { mutDay(ui.date, (d) => { d.done[item.k] = true; }); return; }
+      addLift({ date: ui.date, ex: f.ex, load: def.load ? num(f.load) || 0 : null, reps: reps, sets: 1, note: (f.note || "").trim(), ts: Date.now() });
+      if (setCount(f.ex, ui.date) >= (def.unit ? 1 : def.sets)) {
+        const k = f.k; ui.form = null;
+        mutDay(ui.date, (d) => { d.done[k] = true; });
+        return;
+      }
+      f.note = "";
     }
     else if (a === "dellift") delLift(v);
     else if (a === "confirmstart") { S.start = monday(todayStr()); saveSettings(); }

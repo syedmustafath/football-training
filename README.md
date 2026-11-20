@@ -22,9 +22,11 @@ Personal football training hub: drills, weekly plans, fitness, and progress logs
 Anyone who has the site address and the anon key can read and write the tables, so don't share the address. If that ever matters, add Supabase Auth and tighten the policies.
 
 ## How targets work
-Each exercise has a rep range and a set count. After you log a session, the next one shows a target:
-- Hit the top of the range on every set: add load (2 kg, 1 kg for curls, 1 s for Nordics) and restart at the bottom of the range. Bodyweight moves (press-up, row, pike) suggest a harder variation instead.
-- Otherwise: same load, one more rep.
+Log each set as you finish it: tap an exercise, enter load and reps, tap "Log set". The exercise ticks itself once all its sets are logged (use "Finish exercise" to stop early).
+
+Each exercise has a rep range and a set count. The next session's target comes from your weakest set at the heaviest load:
+- Every set hit the top of the range: add load (2.5 kg, 1 s for Nordics) and restart at the bottom of the range. Bodyweight moves (press-up, row, pike) suggest a harder variation instead.
+- Otherwise: same load, and every set aims for the rep count above your weakest set (never below the bottom of the range). A set that fails at half the reps therefore holds the load.
 - No gain for three sessions: take about 10% off and rebuild.
 
 Items are labelled Loading, Mobility, Skill or Conditioning; the Week tab counts each type per week.
