@@ -221,6 +221,7 @@ textarea { resize: vertical; min-height: 64px; }
 .hc.half { background: var(--accent-soft); border-color: var(--accent); }
 .hc.off { opacity: .35; }
 .hc.future { border-style: dashed; opacity: .5; }
+.hc.today { border: 2px solid #d62828; opacity: 1; }
 .hc.sore::after, .hc.swollen::after { content: ""; position: absolute; right: 2px; top: 2px; width: 7px; height: 7px; border-radius: 50%; }
 .hc.sore::after { background: var(--warn); } .hc.swollen::after { background: var(--bad); }
 
@@ -675,7 +676,7 @@ details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
       for (let i = 0; i < 7; i++) {
         const d = addDays(wm, i), st = dayStatus(d), off = i === 6;
         if (i < 6 && st === "full") done++;
-        h += '<button class="hc ' + st + (off ? " off" : "") + (d > today ? " future" : "") + '" data-act="go" data-v="' + d + '" aria-label="' + esc(longDate(d)) + ": " + st + '"></button>';
+        h += '<button class="hc ' + st + (off ? " off" : "") + (d > today ? " future" : "") + (d === today ? " today" : "") + '" data-act="go" data-v="' + d + '" aria-label="' + esc(longDate(d)) + (d === today ? " (today)" : "") + ": " + st + '"></button>';
       }
       h += '<div class="pct num">' + (wm > today ? "" : done + "/6") + "</div>";
     }
