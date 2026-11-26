@@ -639,7 +639,7 @@ details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
       '<label for="r-min">Time (min)<input id="r-min" data-f="runmin" type="number" inputmode="decimal" step="0.5" min="0" value="' + esc(r.min == null ? "" : r.min) + '"></label>' +
       '<div class="num" style="align-self:center">' + esc(pace) + '</div>' +
       '<div class="btn-row wide"><span class="small muted" style="align-self:center">Run stage ' + ses.runWeek + " of 12</span>" +
-      '<button class="btn small" data-act="runback">Move back a stage</button><button class="btn small" data-act="runrepeat">Repeat this stage next week</button></div></div>';
+      '<button class="btn small" data-act="runfwd"' + (ses.runWeek >= 12 ? " disabled" : "") + '>Progress a stage</button><button class="btn small" data-act="runback"' + (ses.runWeek <= 1 ? " disabled" : "") + '>Move back a stage</button><button class="btn small" data-act="runrepeat">Repeat this stage next week</button></div></div>';
   }
 
   function viewWeek() {
@@ -817,7 +817,8 @@ details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
     else if (a === "dellift") delLift(v);
     else if (a === "confirmstart") { S.start = monday(todayStr()); saveSettings(); }
     else if (a === "runrepeat") { S.runShift = clamp(S.runShift + 1, -12, 12); saveSettings(); }
-    else if (a === "runback") { S.runShift = clamp(S.runShift - 1, -12, 12); saveSettings(); }
+    else if (a === "runback") { S.runShift = clamp(S.runShift + 1, -12, 12); saveSettings(); }
+    else if (a === "runfwd") { S.runShift = clamp(S.runShift - 1, -12, 12); saveSettings(); }
     else if (a === "savehop") {
       const s = num(ui.hop.surg), o = num(ui.hop.other);
       if (!s || !o) { setStatus("Enter both distances in cm.", true); return; }
